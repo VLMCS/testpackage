@@ -4,19 +4,43 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { QrScanner, scannerSupported } from './QrScanner';
 import { cn } from '@/lib/utils';
-import { Eye, EyeOff, Loader2, ShieldCheck, Wallet } from 'lucide-react';
+import { Eye, EyeOff, Loader2, QrCode, ShieldCheck, Wallet } from 'lucide-react';
 
 type Mode = 'new' | 'pair';
 
 export function SetupOrPair() {
-  const { setupWorkspace, pairDevice } = useSession();
+  const { setupWorkspace, pairDevice, pairWithWorkspaceId } = useSession();
   const [mode, setMode] = useState<Mode>('new');
   const [passphrase, setPassphrase] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false); // "link via another device" view
+  const [code, setCode] = useState('');
+  const [scanning, setScanning] = useState(false);
+
+  function startLinking() {
+    setErr(null);
+    setCode('');
+    setScanning(false);
+    setLinking(true);
+  }
+
+  async function linkWith(id: string) {
+    setErr(null);
+    setScanning(false);
+    setBusy(true);
+    try {
+      await pairWithWorkspaceId(id);
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'Could not link this device.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -39,6 +63,62 @@ export function SetupOrPair() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (linking) {
+    return (
+      <div
+        className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 px-4"
+        style={{
+          paddingTop: 'calc(env(safe-area-inset-top) + 1rem)',
+          paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)',
+        }}
+      >
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base">Link using another device</CardTitle>
+            <CardDescription>
+              On a device that's already signed in, open Settings → Link a device. Scan the QR, or
+              type the code it shows.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {scanning ? (
+              <QrScanner onResult={linkWith} onCancel={() => setScanning(false)} />
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="code">Device code</Label>
+                  <Input
+                    id="code"
+                    autoComplete="off"
+                    value={code}
+                    onChange={(e) => {
+                      setErr(null);
+                      setCode(e.target.value);
+                    }}
+                    placeholder="ws_…"
+                    className="font-mono"
+                  />
+                </div>
+                {err && <p className="text-sm text-destructive">{err}</p>}
+                <Button className="w-full" onClick={() => linkWith(code)} disabled={busy || !code.trim()}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Link this device'}
+                </Button>
+                {scannerSupported() && (
+                  <Button variant="outline" className="w-full" onClick={() => setScanning(true)}>
+                    <QrCode className="h-4 w-4" /> Scan QR instead
+                  </Button>
+                )}
+              </>
+            )}
+            <Button variant="ghost" className="w-full" onClick={() => setLinking(false)}>
+              Back
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -133,6 +213,16 @@ export function SetupOrPair() {
           </form>
         </CardContent>
       </Card>
+
+      {mode === 'pair' && (
+        <button
+          type="button"
+          onClick={startLinking}
+          className="text-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Forgot your passphrase? Link using another device
+        </button>
+      )}
 
       <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />

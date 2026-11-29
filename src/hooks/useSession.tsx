@@ -34,6 +34,8 @@ interface SessionContextValue {
   lastAccountId: AccountId | null;
   setupWorkspace: (passphrase: string) => Promise<void>;
   pairDevice: (passphrase: string) => Promise<void>;
+  /** Pair using a workspace id scanned/typed from an already-signed-in device. */
+  pairWithWorkspaceId: (workspaceId: string) => Promise<void>;
   unlockWithPin: (accountId: AccountId, pin: string) => Promise<boolean>;
   setupPinAndBalance: (accountId: AccountId, pin: string, startingBalanceCents: number) => Promise<void>;
   activateAccount: (accountId: AccountId) => void;
@@ -172,6 +174,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setWorkspaceId(wid);
   }
 
+  async function pairWithWorkspaceId(rawId: string): Promise<void> {
+    if (!uid) throw new Error('Still connecting — wait a moment and try again.');
+    const wid = rawId.trim();
+    // Workspace ids are PBKDF2 hex (see deriveWorkspaceId); reject anything else
+    // so a mistyped/garbage code fails clearly instead of hitting Firestore.
+    if (!/^ws_[0-9a-f]{32}$/.test(wid)) {
+      throw new Error('That code looks wrong. Copy it again from the other device.');
+    }
+    const existing = await fetchWorkspace(wid);
+    if (!existing) {
+      throw new Error('No budget found for that code. Make sure the other device is signed in.');
+    }
+    if (!existing.allowedUids.includes(uid)) await joinWorkspace(wid, uid);
+    localStorage.setItem(STORAGE_KEYS.workspaceId, wid);
+    setError(null);
+    setWorkspaceId(wid);
+  }
+
   async function unlockWithPin(accountId: AccountId, pin: string): Promise<boolean> {
     const acc = accounts.find((a) => a.id === accountId);
     if (!acc || !acc.pinHash || !acc.pinSalt) return false;
@@ -238,6 +258,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     lastAccountId: lastAccountIdRef.current,
     setupWorkspace,
     pairDevice,
+    pairWithWorkspaceId,
     unlockWithPin,
     setupPinAndBalance,
     activateAccount,

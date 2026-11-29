@@ -1,17 +1,20 @@
+import { useState } from 'react';
 import { useSession } from '@/hooks/useSession';
 import { useTheme } from '@/hooks/useTheme';
 import { updateAccountProfile } from '@/lib/workspace';
 import { CURRENCIES } from '@/lib/constants';
+import { LinkDeviceDialog } from '@/components/setup/LinkDeviceDialog';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import type { ThemeMode } from '@/lib/themeMode';
-import { ArrowLeft, Monitor, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Monitor, Moon, QrCode, Sun } from 'lucide-react';
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const { activeAccount, baseCurrency, workspaceId } = useSession();
   const { theme, setTheme } = useTheme();
+  const [linkOpen, setLinkOpen] = useState(false);
 
   if (!workspaceId || !activeAccount) return null;
   const wsId = workspaceId;
@@ -86,9 +89,25 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      <p className="px-1 text-xs text-muted-foreground">
-        More settings will live here as the app grows.
-      </p>
+      <div className="space-y-2">
+        <Label>Devices</Label>
+        <button
+          type="button"
+          onClick={() => setLinkOpen(true)}
+          className="flex w-full items-center justify-between rounded-xl border bg-card p-4 text-left shadow-sm transition-colors hover:bg-accent"
+        >
+          <span className="flex items-center gap-3">
+            <QrCode className="h-5 w-5 text-muted-foreground" />
+            <span className="font-medium">Link a device</span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-muted-foreground" />
+        </button>
+        <p className="px-1 text-xs text-muted-foreground">
+          Show a QR/code to sign another device into this budget — no passphrase needed.
+        </p>
+      </div>
+
+      <LinkDeviceDialog open={linkOpen} onOpenChange={setLinkOpen} workspaceId={wsId} />
     </div>
   );
 }
